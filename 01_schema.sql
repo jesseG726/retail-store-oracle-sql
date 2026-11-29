@@ -54,6 +54,12 @@ CREATE TABLE order_items  (
 
 
 
+CREATE TABLE inventory_audit (
+    product_id         NUMBER NOT NULL,
+    old_stock_quantity NUMBER,
+    new_stock_quantity NUMBER,
+    changed_at         TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
+);
 
 
 

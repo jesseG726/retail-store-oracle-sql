@@ -288,3 +288,142 @@ INNER JOIN orders o
 WHERE o.order_status <> 'Cancelled'
 GROUP BY p.product_id, p.product_name
 ORDER BY quantity_rank ASC, p.product_id ASC;
+
+
+
+
+
+-- =========================================
+-- PROCEDURE 18: PRODUCT STOCK LOOKUP
+-- =========================================
+-- Given a product ID, how can you return the
+-- product name and stock quantity, then use
+-- those values to display its stock status?
+
+CREATE OR REPLACE PROCEDURE get_product_stock  (
+        p_product_id IN NUMBER,
+        p_product_name OUT VARCHAR2,
+        p_stock_quantity OUT NUMBER
+)
+AS
+BEGIN
+        SELECT product_name, stock_quantity
+        INTO p_product_name, p_stock_quantity
+        FROM products
+        WHERE product_id = p_product_id;
+END;
+
+
+DECLARE
+        v_name VARCHAR2(200);
+        v_stock NUMBER;
+BEGIN
+        get_product_stock(1, v_name, v_stock);
+    IF
+        v_stock >= 1 AND v_stock <= 20 THEN
+        DBMS_OUTPUT.PUT_LINE(v_name || ' is low on stock.');
+    ELSIF
+        v_stock >= 21 THEN
+        DBMS_OUTPUT.PUT_LINE(v_name || ' is in stock.');
+    ELSE
+        DBMS_OUTPUT.PUT_LINE(v_name || ' is out of stock.');
+END IF;
+END;
+
+
+
+
+
+-- =========================================
+-- PROCEDURE 19: DISCOUNTED PRODUCT PRICE
+-- =========================================
+-- Given a product ID and a discount percentage,
+-- how can you calculate and return the discounted
+-- price, then classify it as Budget, Standard,
+-- or Premium?
+
+CREATE OR REPLACE PROCEDURE get_discounted_price  (
+        p_product_id IN NUMBER,
+        p_discount_pct IN NUMBER,
+        p_final_price OUT NUMBER
+)
+
+AS
+        v_original_price products.price%TYPE;
+        
+BEGIN
+        SELECT price
+        INTO v_original_price
+        FROM products
+        WHERE product_id = p_product_id;
+
+        p_final_price := v_original_price * (1 - p_discount_pct / 100);
+END;
+
+
+
+DECLARE
+        v_final_price NUMBER;
+        
+BEGIN
+        get_discounted_price(1, 90, v_final_price);
+        
+        IF
+            v_final_price < 25 THEN
+            DBMS_OUTPUT.PUT_LINE(v_final_price || ' Budget');
+        ELSIF
+            v_final_price >= 25 AND v_final_price < 100 THEN
+            DBMS_OUTPUT.PUT_LINE(v_final_price || ' Standard');
+        ELSE
+            DBMS_OUTPUT.PUT_LINE(v_final_price || ' Premium');
+        END IF;
+END;
+
+
+
+
+
+-- =========================================
+-- TRIGGER 20: AUDIT INVENTORY CHANGES
+-- =========================================
+-- Record the old and new stock quantities when a product's stock changes.
+
+CREATE OR REPLACE TRIGGER audit_stock_change
+AFTER UPDATE OF stock_quantity ON products
+FOR EACH ROW
+BEGIN
+    IF :OLD.stock_quantity <> :NEW.stock_quantity
+       OR (:OLD.stock_quantity IS NULL AND :NEW.stock_quantity IS NOT NULL)
+       OR (:OLD.stock_quantity IS NOT NULL AND :NEW.stock_quantity IS NULL)
+    THEN
+        INSERT INTO inventory_audit (
+            product_id,
+            old_stock_quantity,
+            new_stock_quantity
+        )
+        VALUES (
+            :NEW.product_id,
+            :OLD.stock_quantity,
+            :NEW.stock_quantity
+        );
+    END IF;
+END;
+/
+
+SHOW ERRORS TRIGGER audit_stock_change
+
+-- Test the trigger using an existing product.
+SAVEPOINT before_stock_test;
+
+UPDATE products
+SET stock_quantity = stock_quantity + 5
+WHERE product_id = 1;
+
+SELECT product_id, old_stock_quantity, new_stock_quantity, changed_at
+FROM inventory_audit
+WHERE product_id = 1
+ORDER BY changed_at DESC;
+
+-- Undo the test update and the audit row it generated.
+ROLLBACK TO before_stock_test;
+
